@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penarafan Perusahaan Sosial - Pegawai</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Portal Pegawai <small>Penarafan Perusahaan Sosial. Prototaip, data contoh.</small></h1>
+  <div class="who" id="who"></div>
+</header>
+<nav id="nav" style="display:none">
+  <button data-t="senarai" class="on">Senarai Permohonan</button>
+  <button data-t="butiran">Semakan</button>
+  <button data-t="dash">Dashboard</button>
+</nav>
+<main>
+<section id="masuk" class="on">
+  <div class="box"><h2>Log masuk pegawai</h2>
+    <label>E-mel<input type="email" id="lE"></label><label>Kata laluan<input type="password" id="lP"></label>
+    <p class="err" id="lErr"></p><button class="pri" id="lBtn">Log masuk</button></div>
+</section>
+
+<section id="senarai">
+  <h2>Senarai Permohonan</h2>
+  <div class="steps"><span>1. Dihantar</span><span>2. Semak dokumen</span><span>3. Jana slaid</span><span>4. Dashboard</span></div>
+  <label style="max-width:260px">Tapis status
+    <select id="fs"><option value="">Semua</option><option>Dihantar</option><option>Disemak</option><option>Slaid dijana</option></select></label>
+  <div id="list">Memuatkan...</div>
+</section>
+
+<section id="butiran">
+  <div id="det"><p>Pilih permohonan dari senarai.</p></div>
+</section>
+
+<section id="dash">
+  <h2>Dashboard Permohonan</h2>
+  <p class="small" id="qnote">Memuatkan...</p>
+  <div class="grid" id="kp"></div>
+  <div id="qwrap" style="margin-top:16px"></div>
+  <div class="two" style="margin-top:16px" id="fallback">
+    <div><h3>Ikut status</h3><div id="c1"></div></div>
+    <div><h3>Ikut tahap</h3><div id="c2"></div></div>
+    <div><h3>Komuniti sasar</h3><div id="c3"></div></div>
+    <div><h3>Ikut bulan</h3><div id="c4"></div></div>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let APPS=[],CUR=null;
+function show(t){
+  document.querySelectorAll("#nav button,section").forEach(e=>e.classList.remove("on"));
+  const b=document.querySelector(`#nav [data-t=${t}]`);if(b)b.classList.add("on");$("#"+t).classList.add("on");
+  if(t=="senarai")loadList(); if(t=="dash")loadDash();
+}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>show(b.dataset.t));
+
+function start(){
+  const c=claims();
+  if(c&&!isAdmin()){logout();$("#lErr").textContent="Akaun ini bukan akaun pegawai.";}
+  if(!claims()){$("#nav").style.display="none";$("#who").innerHTML="";show("masuk");return}
+  $("#nav").style.display="flex";
+  $("#who").innerHTML=`${esc(claims().email)} <button id="lo">Log keluar</button>`;
+  $("#lo").onclick=()=>{logout();start()};
+  show("senarai");
+}
+$("#lBtn").onclick=async()=>{$("#lErr").textContent="";try{await login($("#lE").value.trim(),$("#lP").value);start()}catch(e){$("#lErr").textContent=e.message}};
+$("#lP").onkeydown=e=>{if(e.key=="Enter")$("#lBtn").click()};
+start();
+
+// ----- senarai -----
+const stBadge=s=>`<span class="badge ${s=="Dihantar"?"wa":s=="Disemak"?"bl":"ok"}">${esc(s)}</span>`;
+async function loadList(){
+  $("#list").innerHTML="Memuatkan...";
+  try{APPS=(await api("/admin/apps",{},true)).apps;drawList()}catch(e){$("#list").innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function drawList(){
+  const f=$("#fs").value,rows=APPS.filter(a=>!f||a.status==f);
+  $("#list").innerHTML=rows.length?`<table class="t"><thead><tr><th>No.</th><th>Organisasi</th><th>Tahap dipohon</th><th>Negeri</th><th>Tarikh hantar</th><th>Status</th><th>Skor</th><th>Penarafan</th><th></th></tr></thead><tbody>
+   ${rows.map(a=>`<tr class="click" data-id="${esc(a.id)}"><td>${esc(a.id)}</td><td>${esc(a.pemohon)}</td><td>${esc(a.level_name)}</td><td>${esc(a.negeri)}</td>
+     <td>${esc(a.submitted_at.slice(0,16).replace("T"," "))}</td><td>${stBadge(a.status)}</td><td>${a.status=="Dihantar"?"-":a.skor}</td><td>${esc(a.penarafan)}</td>
+     <td><button class="sec">${a.status=="Dihantar"?"Semak":"Buka"}</button></td></tr>`).join("")}</tbody></table>`
+   :"<p>Tiada permohonan.</p>";
+  document.querySelectorAll("#list tr.click").forEach(r=>r.onclick=()=>openApp(r.dataset.id));
+}
+$("#fs").onchange=drawList;
+
+// ----- butiran: semak dokumen dan jana slaid -----
+async function openApp(id){
+  show("butiran");$("#det").innerHTML="Memuatkan...";
+  try{const r=await api("/admin/get",{id},true);CUR=r;drawDet()}catch(e){$("#det").innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function drawDet(msg){
+  const a=CUR.app,rv=CUR.review,st=a.status;
+  $("#det").innerHTML=`<h2>${esc(a.pemohon)} <small style="font-size:14px;color:#666">${esc(a.id)}</small></h2>
+   <div class="steps"><span class="on">1. Dihantar</span><span class="${rv?"on":""}">2. Semak dokumen</span><span class="${a.slides_key?"on":""}">3. Jana slaid</span><span class="${a.slides_key?"on":""}">4. Dashboard</span></div>
+   <table class="t"><tbody>
+    <tr><th>Tahap dipohon</th><td>${esc(LEVEL_NAME[a.level])}</td><th>Status</th><td>${stBadge(st)}</td></tr>
+    <tr><th>Jenis</th><td>${esc(a.jenis)}</td><th>Negeri</th><td>${esc(a.negeri)}</td></tr>
+    <tr><th>Komuniti sasar</th><td>${esc(a.komuniti)}</td><th>Tarikh hantar</th><td>${esc(a.submitted_at.slice(0,16).replace("T"," "))}</td></tr>
+   </tbody></table>
+   <h3>Dokumen</h3>
+   <table class="t"><thead><tr><th>Dokumen</th><th>Fail</th></tr></thead><tbody>
+    ${a.docs.map(d=>`<tr><td>${esc(d.nama)}</td><td><a href="${esc(d.url)}" target="_blank">${esc(d.fail)}</a></td></tr>`).join("")}</tbody></table>
+   <p style="margin-top:16px">
+    <button class="pri" id="bRev">${rv?"Semak semula ikut kriteria SEMy":"Semak dokumen ikut kriteria SEMy"}</button>
+    <button class="pri" id="bSl" ${rv?"":"disabled"}>Jana slaid jawatankuasa</button>
+    ${CUR.slides?`<a class="sec" href="${esc(CUR.slides)}">Muat turun slaid (PPT)</a>`:""}
+    <span class="small" id="dMsg">${esc(msg||"")}</span></p>
+   ${rv?`<p class="small">Disemak oleh ${esc(rv.disemak_oleh)} pada ${esc((rv.disemak_pada||"").slice(0,16).replace("T"," "))}</p>`+renderResult(rv):""}`;
+  $("#bRev").onclick=async()=>{
+    $("#bRev").disabled=$("#bSl").disabled=true;$("#dMsg").textContent="Menutup data sensitif dan menyemak dokumen...";
+    try{const r=await api("/admin/review",{id:a.id},true);CUR.app=r.app;CUR.review=r.review;drawDet("Semakan siap.")}
+    catch(e){$("#dMsg").textContent=e.message;$("#bRev").disabled=false}
+  };
+  $("#bSl").onclick=async()=>{
+    $("#bRev").disabled=$("#bSl").disabled=true;$("#dMsg").textContent="Menjana slaid...";
+    try{const r=await api("/admin/slides",{id:a.id},true);CUR.app=r.app;CUR.slides=r.slides;drawDet("Slaid dijana. Dashboard dikemas kini.")}
+    catch(e){$("#dMsg").textContent=e.message;$("#bSl").disabled=false}
+  };
+}
+
+// ----- dashboard (Amazon Quick, dengan carta sandaran) -----
+const RM=n=>"RM "+Number(n).toLocaleString("ms-MY");
+function bars(el,o){const d=Object.entries(o||{}),m=Math.max(1,...d.map(x=>x[1]));$(el).innerHTML=d.map(x=>`<div>${esc(x[0])}</div><div class="bar" style="width:${Math.max(8,x[1]/m*100)}%">${x[1]}</div>`).join("")}
+async function loadDash(){
+  $("#qnote").textContent="Memuatkan...";
+  try{
+    const r=await api("/admin/dashboard",{origin:location.origin},true),s=r.stats;
+    $("#kp").innerHTML=[["Jumlah permohonan",s.jumlah],["Menunggu semakan",s.status["Dihantar"]||0],["Sudah disemak",(s.status["Disemak"]||0)+(s.status["Slaid dijana"]||0)],["Jumlah hasil jualan",RM(s.hasil_jualan)]]
+      .map(k=>`<div class="card"><div>${k[0]}</div><div class="kpi">${k[1]}</div></div>`).join("");
+    bars("#c1",s.status);bars("#c2",s.tahap);bars("#c3",s.komuniti);bars("#c4",s.bulan);
+    if(r.embed_url&&location.protocol!="file:"){
+      $("#qwrap").innerHTML=`<iframe src="${esc(r.embed_url)}" style="width:100%;height:760px;border:1px solid var(--line);border-radius:8px"></iframe>`;
+      $("#qnote").textContent="Dashboard Amazon Quick. Termasuk data contoh sejarah dan permohonan baharu.";
+    }else $("#qnote").textContent="Dashboard Quick hanya dipapar bila halaman dibuka melalui pelayan (http://localhost atau https). Carta di bawah dari data yang sama.";
+  }catch(e){$("#qnote").textContent=e.message}
+}
+</script>
+</body>
+</html>
